@@ -37,7 +37,7 @@ input[type=range]{width:100%;margin-top:10px;accent-color:#005BAC}
 <body>
 <div class="card">
 <img src="logo.png" alt="中建八局第四建设有限公司" style="width:100%;height:auto;display:block;margin:0 0 6px">
-<h1>青岛公司混凝土早期强度评估3.0 <span style="font-size:12px;color:#999;font-weight:normal">v1012-15</span></h1>
+<h1>青岛公司混凝土早期强度评估3.0 <span style="font-size:12px;color:#999;font-weight:normal">v1012-16</span></h1>
 <div class="sub">测温录入 → 自动算等效龄期 De → 录入各龄期强度 → 自动生成公式 → 预测强度</div>
 
 <div class="syncbox" style="background:#fff8e6;border-color:#e3cf8f">
@@ -196,9 +196,10 @@ var gradeEl=document.getElementById('grade'),pourEl=document.getElementById('pou
     partSel=document.getElementById('partSel');
 var parts={};   // key -> {name,proj,grade,pour,d,ts,num}
 var curProj='',curPart='';
+var PROJ_MAP={jn:'捷能集团总部大楼项目',hsl:'李沧区LC0302-33地块项目',djk:'董家口中小化工企业科创园项目（一期）',swlng:'寿光市LNG应急调峰储备中心项目综合楼'};
 function pkey(name){return (curProj?curProj+'|':'')+name}
 try{parts=JSON.parse(localStorage.getItem('qdpk_parts')||'{}')}catch(e){}
-try{var pj=location.hash.match(/#proj=([^&]+)/);if(pj){curProj=decodeURIComponent(pj[1]);try{localStorage.setItem('qdpk_curproj',curProj)}catch(e){}}}catch(e){}
+try{var pj=location.hash.match(/#proj=([^&]+)/);if(pj){curProj=PROJ_MAP[decodeURIComponent(pj[1])]||decodeURIComponent(pj[1]);try{localStorage.setItem('qdpk_curproj',curProj)}catch(e){}}}catch(e){}
 try{curProj=localStorage.getItem('qdpk_curproj')||curProj}catch(e){}
 function saveParts(){try{localStorage.setItem('qdpk_parts',JSON.stringify(parts))}catch(e){}}
 function refreshSel(){
