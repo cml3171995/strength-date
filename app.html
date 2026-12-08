@@ -37,11 +37,11 @@ input[type=range]{width:100%;margin-top:10px;accent-color:#005BAC}
 <body>
 <div class="card">
 <img src="logo.png" alt="中建八局第四建设有限公司" style="width:100%;height:auto;display:block;margin:0 0 6px">
-<h1>青岛公司混凝土早期强度评估3.0 <span style="font-size:12px;color:#999;font-weight:normal">v1012-14</span></h1>
+<h1>青岛公司混凝土早期强度评估3.0 <span style="font-size:12px;color:#999;font-weight:normal">v1012-15</span></h1>
 <div class="sub">测温录入 → 自动算等效龄期 De → 录入各龄期强度 → 自动生成公式 → 预测强度</div>
 
 <div class="syncbox" style="background:#fff8e6;border-color:#e3cf8f">
-<div style="font-size:13px;font-weight:600;margin-bottom:6px">🏗 工程部位（不同施工段/楼层分别记录）</div>
+<div style="font-size:13px;font-weight:600;margin-bottom:6px">🏗 工程部位<span id="projTag" style="color:#005BAC"></span>（不同施工段/楼层分别记录）</div>
 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
 <select id="partSel" style="flex:1;min-width:150px;padding:8px;font-size:15px;border:1px solid #d9b44a;border-radius:8px;background:#fff8e1"></select>
 <button class="ghost" id="partNew" type="button" style="padding:8px 12px">＋ 新建部位</button>
@@ -194,25 +194,29 @@ sl.addEventListener('input',function(){de.value=sl.value;autoTag.textContent='�
 // ===== 工程部位管理（多施工段/楼层） =====
 var gradeEl=document.getElementById('grade'),pourEl=document.getElementById('pour'),
     partSel=document.getElementById('partSel');
-var parts={};   // name -> {grade,pour,d,ts,num}
-var curPart='';
+var parts={};   // key -> {name,proj,grade,pour,d,ts,num}
+var curProj='',curPart='';
+function pkey(name){return (curProj?curProj+'|':'')+name}
 try{parts=JSON.parse(localStorage.getItem('qdpk_parts')||'{}')}catch(e){}
+try{var pj=location.hash.match(/#proj=([^&]+)/);if(pj){curProj=decodeURIComponent(pj[1]);try{localStorage.setItem('qdpk_curproj',curProj)}catch(e){}}}catch(e){}
+try{curProj=localStorage.getItem('qdpk_curproj')||curProj}catch(e){}
 function saveParts(){try{localStorage.setItem('qdpk_parts',JSON.stringify(parts))}catch(e){}}
 function refreshSel(){
   partSel.innerHTML='';
   var op=document.createElement('option');op.value='';op.textContent='— 请选择或新建部位 —';
   partSel.appendChild(op);
-  Object.keys(parts).sort().forEach(function(n){
-    var o=document.createElement('option');o.value=n;o.textContent=n+(parts[n].grade?'（'+parts[n].grade+'）':'');
+  Object.keys(parts).filter(function(k){var p=parts[k];return (p.proj||'')===curProj}).map(function(k){return k}).sort(function(a,b){return parts[a].name>parts[b].name?1:-1}).forEach(function(k){
+    var p=parts[k];
+    var o=document.createElement('option');o.value=p.name;o.textContent=p.name+(p.grade?'（'+p.grade+'）':'');
     partSel.appendChild(o);
   });
   partSel.value=curPart||'';
 }
 function applyPart(name){
   curPart=name||'';
-  try{localStorage.setItem('qdpk_curpart',curPart)}catch(e){}
+  try{localStorage.setItem('qdpk_curpart',curPart);localStorage.setItem('qdpk_curproj',curProj)}catch(e){}
   for(var i=tb.rows.length-1;i>0;i--)tb.deleteRow(i);
-  var p=parts[curPart];
+  var p=parts[pkey(curPart)];
   if(p&&p.d&&p.d.rows&&p.d.rows.length){
     p.d.rows.forEach(function(r){
       var t=r[0];
@@ -258,7 +262,7 @@ document.getElementById('partNew').onclick=function(){
   c2.onclick=function(){
     var n=document.getElementById('npName').value.trim();
     if(!n){document.getElementById('npName').style.border='1px solid #d00';return}
-    parts[n]={grade:document.getElementById('npGrade').value.trim(),pour:document.getElementById('npPour').value.trim(),d:null,ts:new Date().toLocaleString(),num:Date.now()};
+    parts[pkey(n)]={name:n,proj:curProj,grade:document.getElementById('npGrade').value.trim(),pour:document.getElementById('npPour').value.trim(),d:null,ts:new Date().toLocaleString(),num:Date.now()};
     saveParts();ov.remove();applyPart(n);gSave();
   };
   row.appendChild(c1);row.appendChild(c2);box.appendChild(row);ov.appendChild(box);document.body.appendChild(ov);
@@ -275,7 +279,7 @@ function saveAll(){
     var d={rows:rows,de:de.value,fs:F.map(function(el){return el.value})};
     localStorage.setItem(KEY,JSON.stringify(d));
     if(curPart){
-      var p=parts[curPart]||(parts[curPart]={});
+      var p=parts[pkey(curPart)]||(parts[pkey(curPart)]={name:curPart,proj:curProj});
       p.grade=gradeEl.value;p.pour=pourEl.value;p.d=d;p.ts=new Date().toLocaleString();p.num=Date.now();
       saveParts();
     }
@@ -307,9 +311,9 @@ function gSave(){
     gGet(function(err,o,sha){
       if(err||!o){gBusy=false;return}
       if(!curPart){gBusy=false;return}
-      o.records=(o.records||[]).filter(function(r){return r.name!==curPart});
-      var p=parts[curPart]||{};
-      o.records.push({name:curPart,grade:gradeEl.value,pour:pourEl.value,cid:CID,num:Date.now(),ts:new Date().toLocaleString(),d:p.d||collectState()});
+      o.records=(o.records||[]).filter(function(r){return !(r.name===curPart&&(r.proj||'')===curProj)});
+      var p=parts[pkey(curPart)]||{};
+      o.records.push({name:curPart,proj:curProj,grade:gradeEl.value,pour:pourEl.value,cid:CID,num:Date.now(),ts:new Date().toLocaleString(),d:p.d||collectState()});
       var body={message:'save '+Date.now(),content:b64s(JSON.stringify(o)),sha:sha};
       var x=new XMLHttpRequest();
       x.open('PUT',GHURL);
@@ -344,11 +348,12 @@ function gRestore(){
     var recs=(o.records||[]);
     recs.forEach(function(r){
       if(!r.name)return;
-      var lp=parts[r.name];
-      if(!lp||(r.num||0)>=(lp.num||0)){parts[r.name]={grade:r.grade||'',pour:r.pour||'',d:r.d,ts:r.ts,num:r.num||0}}
+      var k=(r.proj||'')+'|'+r.name;
+      var lp=parts[k];
+      if(!lp||(r.num||0)>=(lp.num||0)){parts[k]={name:r.name,proj:r.proj||'',grade:r.grade||'',pour:r.pour||'',d:r.d,ts:r.ts,num:r.num||0}}
     });
     saveParts();refreshSel();
-    var rec=null;for(var i=0;i<recs.length;i++){if(recs[i].name===curPart)rec=recs[i]}
+    var rec=null;for(var i=0;i<recs.length;i++){if(recs[i].name===curPart&&(recs[i].proj||'')===curProj)rec=recs[i]}
     if(rec&&gApply(rec)){syncMsg.textContent='☁ 已自动恢复【'+curPart+'】云端数据（保存于 '+rec.ts+'）';saveParts()}
   });
 }
@@ -374,7 +379,7 @@ function getDetail(){
 document.getElementById('dl').onclick=function(){
   var d=getDetail(),L=[];
   L.push(['青岛公司混凝土早期强度评估3.0 - 数据记录','导出时间',new Date().toLocaleString()]);
-  L.push(['工程部位',curPart||'—','强度等级',gradeEl.value,'浇筑时间',pourEl.value]);
+  L.push(['所属项目',curProj||'—','工程部位',curPart||'—','强度等级',gradeEl.value,'浇筑时间',pourEl.value]);
   L.push(['记录时间','养护时间(h)','实测温度(℃)']);
   var rowsx=tb.rows;
   for(var ri=1;ri<rowsx.length;ri++){var idtx=rowsx[ri].cells[0].firstChild;if(idtx.value)L.push([idtx.value,rowsx[ri].cells[1].firstChild.value,rowsx[ri].cells[2].firstChild.value])}
@@ -418,11 +423,13 @@ document.getElementById('cloudup').onclick=function(){
     var recs=(o.records||[]).filter(function(r){return r.name});
     if(!recs.length){syncMsg.textContent='☁ 云端暂无任何记录';return}
     recs.forEach(function(r){
-      var lp=parts[r.name];
-      if(!lp||(r.num||0)>=(lp.num||0)){parts[r.name]={grade:r.grade||'',pour:r.pour||'',d:r.d,ts:r.ts,num:r.num||0}}
+      if(!r.name)return;
+      var k=(r.proj||'')+'|'+r.name;
+      var lp=parts[k];
+      if(!lp||(r.num||0)>=(lp.num||0)){parts[k]={name:r.name,proj:r.proj||'',grade:r.grade||'',pour:r.pour||'',d:r.d,ts:r.ts,num:r.num||0}}
     });
     saveParts();refreshSel();
-    var best=null;for(var i=0;i<recs.length;i++){if(recs[i].name===curPart&&(!best||(recs[i].num||0)>(best.num||0)))best=recs[i]}
+    var best=null;for(var i=0;i<recs.length;i++){if(recs[i].name===curPart&&(recs[i].proj||'')===curProj&&(!best||(recs[i].num||0)>(best.num||0)))best=recs[i]}
     if(best&&gApply(best))saveParts();
     syncMsg.textContent='☁ 已更新，云端共 '+recs.length+' 个部位：'+recs.map(function(r){return r.name}).join('、')+'（当前：'+(curPart||'未选择')+'）';
   });
@@ -431,6 +438,7 @@ document.getElementById('cloudup').onclick=function(){
 try{curPart=localStorage.getItem('qdpk_curpart')||''}catch(e){}
 try{var pm=location.hash.match(/#part=([^&]+)/);if(pm){curPart=decodeURIComponent(pm[1]);try{localStorage.setItem('qdpk_curpart',curPart)}catch(e){}}}catch(e){}
 applyPart(curPart);
+document.getElementById('projTag').textContent=curProj?'· 项目：'+curProj:'';
 gRestore();
 </script>
 </body>
