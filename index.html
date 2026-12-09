@@ -62,9 +62,10 @@ input[type=range]{width:100%;margin-top:10px;accent-color:#005BAC}
 <select id="partSel" style="flex:1;min-width:150px;padding:8px;font-size:15px;border:1px solid #d9b44a;border-radius:8px;background:#fff8e1"></select>
 <button class="ghost" id="partNew" type="button" style="padding:8px 12px">＋ 新建部位</button>
 </div>
-<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
-<select id="grade" style="flex:1;min-width:120px;padding:8px;font-size:15px;border:1px solid #cdddf0;border-radius:8px;background:#fff;text-align:left"><option value="">— 请选择强度等级 —</option></select>
-<input id="pour" class="ok" type="datetime-local" style="flex:1;min-width:170px;text-align:left">
+<div id="partMeta" style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center;font-size:13px;color:#445"></div>
+<div style="display:none">
+<select id="grade"><option value="">— 请选择强度等级 —</option></select>
+<input id="pour" class="ok" type="datetime-local">
 </div>
 </div>
 
@@ -339,7 +340,7 @@ function applyPart(name){
     gradeEl.value=(p&&p.grade)||'';pourEl.value=(p&&p.pour)||'';
   }
   refreshSel();syncFfromGrade();fit();calcTemp();calc();saveAll();
-  renderSum();
+  renderSum();updMeta();
 }
 function collectState(){
   var rows=[];
@@ -353,27 +354,51 @@ pourEl.addEventListener('input',function(){
   for(var i=1;i<tb.rows.length;i++){var idt=tb.rows[i].cells[0].firstChild;var h=toHours(idt.value);if(!isNaN(h))tb.rows[i].cells[1].firstChild.value=h}
   calcTemp();
 });
-document.getElementById('partNew').onclick=function(){
+document.getElementById('partNew').onclick=function(){partDlg(null)};
+function updMeta(){
+  var m=document.getElementById('partMeta');if(!m)return;
+  var p=parts[curPart]||{};
+  m.innerHTML='<span>等级：<b>'+(gradeEl.value||'未选')+'</b></span>'
+    +'<span>浇筑：'+(pourEl.value?pourEl.value.replace('T',' '):'未填')+'</span>'
+    +(curPart?'<button class="ghost" id="partEdit" type="button" style="padding:4px 10px;font-size:12px;margin-left:auto" onclick="partDlg(curPart)">修改等级/浇筑时间</button>':'');
+}
+function partDlg(editName){
+  refreshGradeSel();
   var ov=document.createElement('div');
   ov.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.55);z-index:999;display:flex;align-items:center;justify-content:center';
   var box=document.createElement('div');
   box.style.cssText='background:#fff;border-radius:10px;padding:14px;width:92%;max-width:520px;box-sizing:border-box';
-  box.innerHTML='<div style="font-weight:bold;margin-bottom:8px">🏗 新建工程部位</div>'
-   +'<input id="npName" placeholder="部位名称，如：1#楼3层墙柱" style="width:100%;box-sizing:border-box;padding:8px;font-size:15px;border:1px solid #ccc;border-radius:8px;margin-bottom:8px;text-align:left">'
-
+  var isEdit=!!editName,p=editName?(parts[editName]||{}):{};
+  box.innerHTML='<div style="font-weight:bold;margin-bottom:8px">'+(isEdit?'✏ 修改部位信息':'🏗 新建工程部位')+'</div>'
+   +'<input id="npName" placeholder="部位名称，如：1#楼3层墙柱"'+(isEdit?' readonly style="background:#eef2f6"':'')+' value="'+(isEdit?editName:'')+'" style="width:100%;box-sizing:border-box;padding:8px;font-size:15px;border:1px solid #ccc;border-radius:8px;margin-bottom:8px;text-align:left">'
+   +'<select id="npGrade" style="width:100%;box-sizing:border-box;padding:8px;font-size:15px;border:1px solid #ccc;border-radius:8px;margin-bottom:8px;text-align:left"><option value="">— 请选择强度等级（来自强度库） —</option></select>'
    +'<input id="npPour" type="datetime-local" style="width:100%;box-sizing:border-box;padding:8px;font-size:15px;border:1px solid #ccc;border-radius:8px;margin-bottom:8px;text-align:left">';
   var row=document.createElement('div');row.style.cssText='margin-top:4px;text-align:right';
   var c1=document.createElement('button');c1.className='ghost';c1.textContent='取消';
   c1.style.cssText='margin-right:8px';c1.onclick=function(){ov.remove()};
-  var c2=document.createElement('button');c2.textContent='创建并录入';
+  var c2=document.createElement('button');
+  c2.textContent=isEdit?'保 存':'创建并录入';
   c2.onclick=function(){
     var n=document.getElementById('npName').value.trim();
     if(!n){document.getElementById('npName').style.border='1px solid #d00';return}
-    parts[n]={grade:'',pour:document.getElementById('npPour').value.trim(),d:null,ts:new Date().toLocaleString(),num:Date.now()};
-    saveParts();ov.remove();applyPart(n);gSave();
+    var g=document.getElementById('npGrade').value,t=document.getElementById('npPour').value.trim();
+    if(isEdit){
+      parts[n].grade=g;parts[n].pour=t;
+      gradeEl.value=g;pourEl.value=t;
+      for(var i=1;i<tb.rows.length;i++){var idt=tb.rows[i].cells[0].firstChild;var hh=toHours(idt.value);if(!isNaN(hh))tb.rows[i].cells[1].firstChild.value=hh}
+      saveParts();ov.remove();
+      syncFfromGrade();calcTemp();calc();saveAll();renderSum();updMeta();
+    }else{
+      parts[n]={grade:g,pour:t,d:null,ts:new Date().toLocaleString(),num:Date.now()};
+      saveParts();ov.remove();applyPart(n);gSave();updMeta();
+    }
   };
   row.appendChild(c1);row.appendChild(c2);box.appendChild(row);ov.appendChild(box);document.body.appendChild(ov);
-  setTimeout(function(){document.getElementById('npName').focus();refreshGradeSel()},60);
+  var g2=document.getElementById('npGrade');
+  if(gradeLib.length&&!p.grade&&!gradeEl.value)g2.value=gradeLib[0].grade;
+  else g2.value=p.grade||gradeEl.value||'';
+  document.getElementById('npPour').value=p.pour||pourEl.value||'';
+  setTimeout(function(){document.getElementById('npName').focus()},60);
 };
 // ===== 自动记录上次录入（localStorage） =====
 var KEY='qdpk_strength_v2';
